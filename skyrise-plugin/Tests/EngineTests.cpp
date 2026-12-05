@@ -169,6 +169,93 @@ int main()
         check (std::sqrt (diff / ref) < 0.1, "100 ms after the drop the sound is dry again (" + juce::String (std::sqrt (diff / ref), 4) + ")");
     }
 
+    std::cout << "each effect can be switched off\n";
+    {
+        skyrise::Config off;
+        off.filterOn = off.reverbOn = off.echoOn = off.noiseOn = off.gateOn = off.pitchOn = false;
+        const auto s = skyrise::settingsFor (1.0f, off);
+        check (s.highpassMix <= 0.0f && s.reverbWet <= 0.0f && s.echoWet <= 0.0f && s.noiseGain <= 0.0f
+                   && s.gateDepth <= 0.0f && s.pitchMix <= 0.0f,
+               "all effects off: nothing is applied even at 100%");
+        skyrise::Config onlyReverb = off;
+        onlyReverb.reverbOn = true;
+        const auto r = skyrise::settingsFor (1.0f, onlyReverb);
+        check (r.reverbWet > 0.4f && r.echoWet <= 0.0f && r.gateDepth <= 0.0f, "only reverb on: just reverb is applied");
+
+        // 모두 끄고 100%로 돌리면 출력 볼륨 조정만 남는다 (원음 × outputGain)
+        auto e = makeEngine (1.0f);
+        e->setConfig (off);
+        const auto in = sine (440.0);
+        const auto out = run (*e, in, (int) sr);
+        double diff = 0.0, ref = 0.0;
+        const auto gain = skyrise::settingsFor (1.0f, off).outputGain;
+        for (int i = (int) sr / 2; i < (int) sr; ++i)
+        {
+            diff += std::pow (out[(size_t) i] - in (i) * gain, 2);
+            ref += std::pow (in (i) * gain, 2);
+        }
+        check (std::sqrt (diff / ref) < 0.001, "all off at 100% is the dry sound, only turned down");
+    }
+
+    std::cout << "each effect follows its from -> to range\n";
+    {
+        skyrise::Config c;
+        c.filterFromHz = 200.0f;
+        c.filterToHz = 8000.0f;
+        c.reverbFrom = 0.2f;
+        c.reverbTo = 0.8f;
+        c.pitchFrom = -5.0f;
+        c.pitchTo = 7.0f;
+        c.gateFrom = 1;   // 1/4
+        c.gateTo = 5;     // 1/64
+        c.gateDepth = 0.5f;
+        const auto full = skyrise::settingsFor (1.0f, c);
+        check (std::abs (full.highpassHz - 8000.0f) < 1.0f && std::abs (full.reverbWet - 0.8f) < 0.001f
+                   && std::abs (full.pitchSemis - 7.0f) < 0.01f,
+               "at 100%: filter 8 kHz, reverb 80%, pitch +7");
+        check (std::abs (full.gateBeats - 0.0625) < 1e-9 && std::abs (full.gateDepth - 0.5f) < 0.001f, "at 100%: gate 1/64, depth 50%");
+        const auto early = skyrise::settingsFor (0.06f, c);
+        check (std::abs (early.highpassHz - 200.0f) < 15.0f && std::abs (early.reverbWet - 0.2f) < 0.01f
+                   && std::abs (early.pitchSemis + 5.0f) < 0.01f && std::abs (early.gateBeats - 1.0) < 1e-9,
+               "just after 0%: filter 200 Hz, reverb 20%, pitch -5, gate 1/4");
+        // 게이트 박자는 한 칸씩 빨라진다 (1/4 → 1/8 → 1/16 → 1/32 → 1/64)
+        bool stepwise = true;
+        double prev = 1.0;
+        for (int i = 0; i <= 100; ++i)
+        {
+            const auto b = skyrise::settingsFor (i / 100.0f, c).gateBeats;
+            stepwise = stepwise && (std::abs (b - prev) < 1e-9 || std::abs (b - prev / 2.0) < 1e-9);
+            prev = b;
+        }
+        check (stepwise && std::abs (prev - 0.0625) < 1e-9, "gate goes 1/4 -> 1/64 one step at a time");
+        // 거꾸로(1/32 → 1/8)도 된다
+        skyrise::Config slow;
+        slow.gateFrom = 4;
+        slow.gateTo = 2;
+        check (std::abs (skyrise::settingsFor (1.0f, slow).gateBeats - 0.5) < 1e-9, "gate range can go slower (1/32 -> 1/8)");
+    }
+
+    std::cout << "0% is dry even when ranges start above zero\n";
+    {
+        skyrise::Config c;
+        c.filterFromHz = 800.0f;
+        c.reverbFrom = 0.4f;
+        c.echoFrom = 0.3f;
+        c.noiseFrom = 0.5f;
+        c.pitchFrom = 5.0f;
+        auto e = makeEngine (0.0f);
+        e->setConfig (c);
+        const auto in = sine (440.0);
+        const auto out = run (*e, in, (int) sr);
+        double diff = 0.0, ref = 0.0;
+        for (int i = (int) sr / 2; i < (int) sr; ++i)
+        {
+            diff += std::pow (out[(size_t) i] - in (i), 2);
+            ref += std::pow (in (i), 2);
+        }
+        check (std::sqrt (diff / ref) < 0.001, "still the dry sound at 0% (" + juce::String (std::sqrt (diff / ref), 4) + ")");
+    }
+
     std::cout << (failures == 0 ? "\nall passed\n" : "\nFAILED: " + juce::String (failures).toStdString() + "\n");
     return failures == 0 ? 0 : 1;
 }

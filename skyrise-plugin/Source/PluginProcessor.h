@@ -34,6 +34,9 @@ public:
     // 화면에서 지금 켜진 효과를 보여줄 때 쓴다 (0~1)
     float getSmoothedAmount() const { return engine.getAmount(); }
 
+    // 효과별 켜기/끄기와 시작~끝 값을 파라미터에서 읽어 엔진 설정으로 바꾼다
+    skyrise::Config currentConfig() const;
+
     juce::AudioProcessorValueTreeState params;
 
 private:

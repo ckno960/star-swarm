@@ -3,11 +3,47 @@
 #include <juce_dsp/juce_dsp.h>
 
 // 슬라이더 하나(amount 0~1)로 빌드업 효과를 함께 올리는 소리 처리.
-// 순서: 하이패스 필터 → 피치 상승 레이어 → 게이트 → 노이즈 라이저 → 에코 → 리버브
+// 순서: 하이패스 필터 → 피치 레이어 → 게이트 → 노이즈 라이저 → 에코 → 리버브
+// 효과마다 켜고 끌 수 있고, RISE 0%→100%에서 값이 어디서 어디까지 변할지(시작~끝) 정할 수 있다.
 // 화면·호스트와 분리돼 있어서 DAW 없이도 테스트할 수 있다.
 
 namespace skyrise
 {
+
+// 게이트 한 칸 길이(박)와 이름. 화면의 박자 선택 목록 순서와 같다
+inline constexpr double gateBeatsList[] = { 2.0, 1.0, 0.5, 0.25, 0.125, 0.0625 };
+inline constexpr const char* gateNames[] = { "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" };
+inline constexpr int gateCount = 6;
+
+// 화면에서 정하는 효과별 켜기/끄기와 시작~끝 값. 기본값은 처음 만든 소리 그대로
+struct Config
+{
+    bool filterOn = true;
+    float filterFromHz = 20.0f, filterToHz = 2000.0f;
+    bool reverbOn = true;
+    float reverbFrom = 0.0f, reverbTo = 0.5f;     // 리버브 섞는 양 (0~1)
+    bool echoOn = true;
+    float echoFrom = 0.0f, echoTo = 0.35f;        // 에코 섞는 양 (0~1)
+    bool noiseOn = true;
+    float noiseFrom = 0.0f, noiseTo = 1.0f;       // 노이즈 크기 (1 = 기본 최대)
+    bool gateOn = true;
+    int gateFrom = 2, gateTo = 4;                 // gateBeatsList 번호 (1/8 → 1/32)
+    float gateDepth = 1.0f;                       // 끝에서의 깊이 (1 = 꺼지는 칸이 완전히 무음)
+    bool pitchOn = true;
+    float pitchFrom = 0.0f, pitchTo = 12.0f;      // 반음 (음수면 내려감)
+
+    bool operator== (const Config& o) const
+    {
+        const auto same = [] (float x, float y) { return juce::approximatelyEqual (x, y); };
+        return filterOn == o.filterOn && same (filterFromHz, o.filterFromHz) && same (filterToHz, o.filterToHz)
+            && reverbOn == o.reverbOn && same (reverbFrom, o.reverbFrom) && same (reverbTo, o.reverbTo)
+            && echoOn == o.echoOn && same (echoFrom, o.echoFrom) && same (echoTo, o.echoTo)
+            && noiseOn == o.noiseOn && same (noiseFrom, o.noiseFrom) && same (noiseTo, o.noiseTo)
+            && gateOn == o.gateOn && gateFrom == o.gateFrom && gateTo == o.gateTo && same (gateDepth, o.gateDepth)
+            && pitchOn == o.pitchOn && same (pitchFrom, o.pitchFrom) && same (pitchTo, o.pitchTo);
+    }
+    bool operator!= (const Config& o) const { return ! (*this == o); }
+};
 
 // amount 하나에서 각 효과의 세기를 정한다
 struct Settings
@@ -34,24 +70,40 @@ inline float smoothstep (float edge0, float edge1, float x)
     return t * t * (3.0f - 2.0f * t);
 }
 
-inline Settings settingsFor (float amount)
+// 게이트 박자: RISE 35%부터 시작 박자에서 끝 박자까지 한 칸씩 바뀐다 (1/8 → 1/16 → 1/32)
+inline int gateIndexFor (float a, const Config& c)
+{
+    const auto from = juce::jlimit (0, gateCount - 1, c.gateFrom);
+    const auto to = juce::jlimit (0, gateCount - 1, c.gateTo);
+    const auto steps = std::abs (to - from) + 1;
+    const auto u = juce::jlimit (0.0f, 1.0f, (a - 0.35f) / 0.6f);
+    const auto k = juce::jmin (steps - 1, (int) (u * (float) steps));
+    return from + (to >= from ? k : -k);
+}
+
+inline Settings settingsFor (float amount, const Config& c = {})
 {
     const auto a = juce::jlimit (0.0f, 1.0f, amount);
+    const auto lerp = [] (float from, float to, float t) { return from + (to - from) * t; };
+    // 시작 값이 0이 아니어도 RISE 0%에서는 원음이 되도록, 처음 5% 동안 모든 효과를 서서히 들인다
+    const auto entry = smoothstep (0.0f, 0.05f, a);
     Settings s {};
-    // 20Hz(거의 투명) → 2kHz까지 지수로 올라간다
-    s.highpassHz = 20.0f * std::pow (100.0f, std::pow (a, 1.5f));
+    // 시작 → 끝 주파수까지 지수로 올라간다 (기본 20Hz → 2kHz)
+    const auto fromHz = juce::jlimit (20.0f, 20000.0f, c.filterFromHz);
+    const auto toHz = juce::jlimit (20.0f, 20000.0f, c.filterToHz);
+    s.highpassHz = fromHz * std::pow (toHz / fromHz, std::pow (a, 1.5f));
     s.highpassQ = 0.707f + 0.6f * a;
-    s.highpassMix = smoothstep (0.0f, 0.05f, a);
-    s.gateDepth = smoothstep (0.3f, 0.7f, a);
-    s.gateBeats = a < 0.55f ? 0.5 : a < 0.75f ? 0.25 : 0.125;
-    s.pitchSemis = 12.0f * smoothstep (0.45f, 1.0f, a);
-    s.pitchMix = 0.5f * smoothstep (0.45f, 0.9f, a);
+    s.highpassMix = c.filterOn ? entry : 0.0f;
+    s.gateDepth = c.gateOn ? c.gateDepth * smoothstep (0.3f, 0.7f, a) * entry : 0.0f;
+    s.gateBeats = gateBeatsList[gateIndexFor (a, c)];
+    s.pitchSemis = lerp (c.pitchFrom, c.pitchTo, smoothstep (0.45f, 1.0f, a));
+    s.pitchMix = c.pitchOn ? 0.5f * smoothstep (0.45f, 0.9f, a) * entry : 0.0f;
     const auto n = smoothstep (0.2f, 1.0f, a);
-    s.noiseGain = 0.15f * n * n;
+    s.noiseGain = c.noiseOn ? 0.15f * lerp (c.noiseFrom, c.noiseTo, n * n) * entry : 0.0f;
     s.noiseHz = 500.0f * std::pow (16.0f, a);
-    s.echoWet = 0.35f * smoothstep (0.15f, 0.9f, a);
+    s.echoWet = c.echoOn ? lerp (c.echoFrom, c.echoTo, smoothstep (0.15f, 0.9f, a)) * entry : 0.0f;
     s.echoFeedback = 0.2f + 0.4f * a;
-    s.reverbWet = 0.5f * smoothstep (0.1f, 1.0f, a);
+    s.reverbWet = c.reverbOn ? lerp (c.reverbFrom, c.reverbTo, smoothstep (0.1f, 1.0f, a)) * entry : 0.0f;
     s.reverbRoom = 0.5f + 0.45f * a;
     // 효과가 쌓일수록 소리가 커지므로 출력을 줄여 DAW에서 찢어지지 않게
     s.outputGain = 1.0f - 0.45f * smoothstep (0.0f, 1.0f, a);
@@ -147,6 +199,7 @@ public:
     }
 
     void setAmount (float a) { amount.setTargetValue (juce::jlimit (0.0f, 1.0f, a)); }
+    void setConfig (const Config& c) { config = c; }
     float getAmount() const { return amount.getCurrentValue(); }
 
     // bpm: 호스트 템포. ppq: 이 블록 첫 샘플의 재생 위치(박). 재생 중이 아니면 음수 → 내부 시계로 게이트를 돌린다
@@ -167,7 +220,7 @@ public:
         {
             const auto n = juce::jmin (subBlock, samples - start);
             const auto a = amount.skip (n);
-            const auto s = settingsFor (a);
+            const auto s = settingsFor (a, config);
             highpass.setCutoffFrequency (juce::jmin (s.highpassHz, (float) (sampleRate * 0.45)));
             highpass.setResonance (s.highpassQ);
             noiseFilter.setCutoffFrequency (juce::jmin (s.noiseHz, (float) (sampleRate * 0.45)));
@@ -228,6 +281,7 @@ private:
     juce::dsp::Reverb reverb;
     juce::AudioBuffer<float> reverbBuffer;
     juce::SmoothedValue<float> amount { 0.0f }, gateGain { 1.0f };
+    Config config;
     juce::Random random { 1234 };
     double freeBeats = 0.0;
 };
