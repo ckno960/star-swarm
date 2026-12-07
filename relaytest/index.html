@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>계전기 시험소</title>
+<style>
+  :root { --bg: #11161c; --panel: #1b232c; --line: #33414f; --text: #e8eef4; --dim: #8a98a8; --ok: #4fd08a; --bad: #ff5a4a; --amber: #ffb03a; --lcd: #b8e6a0; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  body { display: flex; justify-content: center; }
+  #app { position: relative; width: 100%; max-width: 520px; height: 100%; height: 100dvh; background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
+  #head { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 6px; border-bottom: 1px solid var(--line); }
+  #head h1 { flex: 1; margin: 0; font: 900 15px/1.25 system-ui, sans-serif; }
+  #head h1 small { display: block; font-weight: 700; font-size: 11.5px; color: var(--dim); }
+  .ib { min-width: 38px; height: 36px; padding: 0 8px; border: none; border-radius: 9px; background: #26313c; color: var(--text); font: 800 13px system-ui, sans-serif; }
+  #scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 14px; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px; }
+  .box h3 { margin: 0 0 6px; font: 900 12.5px system-ui, sans-serif; color: var(--dim); letter-spacing: 0.3px; }
+  /* 계전기 앞판 */
+  #relay { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  #lcd { background: #10200c; border-radius: 6px; padding: 6px 8px; font: 700 14px/1.35 ui-monospace, 'SF Mono', Menlo, monospace; color: var(--lcd); box-shadow: inset 0 0 0 2px #2a3a22; min-height: 50px; }
+  #leds { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 8px; font: 800 11px system-ui, sans-serif; }
+  .led { display: flex; align-items: center; gap: 4px; color: var(--dim); }
+  .led i { width: 11px; height: 11px; border-radius: 50%; background: #2a3138; box-shadow: inset 0 0 0 1px #000; }
+  .led.on { color: var(--text); }
+  .led.on.y i { background: #ffd23f; box-shadow: 0 0 8px #ffd23f; }
+  .led.on.r i { background: #ff3a2a; box-shadow: 0 0 8px #ff3a2a; }
+  #cbRow { display: flex; align-items: center; gap: 10px; margin-top: 7px; font: 800 12px system-ui, sans-serif; }
+  .lamp { width: 18px; height: 18px; border-radius: 50%; background: #2a3138; }
+  .lamp.red.on { background: #ff3a2a; box-shadow: 0 0 10px #ff3a2a; }
+  .lamp.green.on { background: #3ad06a; box-shadow: 0 0 10px #3ad06a; }
+  #resetBtn { margin-left: auto; }
+  /* 시험기 */
+  .knob { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .knob .lab { font: 900 12.5px system-ui, sans-serif; }
+  .knob .lab small { display: block; font-size: 10.5px; color: var(--dim); font-weight: 700; }
+  .val { display: flex; align-items: center; gap: 4px; }
+  .val .num { flex: 1; text-align: center; background: #0c1116; border-radius: 7px; padding: 6px 4px; font: 800 17px ui-monospace, Menlo, monospace; color: var(--amber); }
+  .val .num small { display: block; font: 700 10.5px system-ui, sans-serif; color: var(--dim); }
+  .sb { width: 38px; height: 40px; border: none; border-radius: 8px; background: #26313c; color: var(--text); font: 900 15px system-ui, sans-serif; }
+  .sb.big { width: 34px; font-size: 12px; }
+  .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tb { flex: 1; min-width: 64px; min-height: 42px; border: none; border-radius: 9px; background: #26313c; color: var(--text); font: 900 12.5px/1.2 system-ui, sans-serif; }
+  .tb small { display: block; font-size: 10.5px; font-weight: 700; color: var(--dim); }
+  .tb.on { background: #2a6a4a; }
+  .tb.red { background: #8a2a22; }
+  .tb.amber { background: #8a5a12; }
+  .tb:disabled { opacity: 0.4; }
+  #timer { font: 900 24px ui-monospace, Menlo, monospace; color: #fff; text-align: center; padding: 4px; border-radius: 8px; background: #0c1116; }
+  #timer.trip { color: #ff6a5a; }
+  #fault { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  #fault label { font: 800 11px system-ui, sans-serif; color: var(--dim); display: flex; flex-direction: column; gap: 3px; }
+  #fault input { width: 100%; padding: 7px; border-radius: 7px; border: 1px solid var(--line); background: #0c1116; color: var(--amber); font: 800 15px ui-monospace, Menlo, monospace; }
+  /* 성적서 */
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 7px; border-radius: 9px; border: 1px solid var(--line); background: #151c23; margin-bottom: 5px; }
+  .row.active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+  .row .nm { font: 900 13px system-ui, sans-serif; }
+  .row .ref { font: 700 11px/1.4 system-ui, sans-serif; color: var(--dim); }
+  .row .meas { font: 800 13px ui-monospace, Menlo, monospace; color: var(--amber); margin-top: 2px; }
+  .vd { display: flex; flex-direction: column; gap: 4px; }
+  .vd button { min-width: 62px; min-height: 30px; border: none; border-radius: 7px; background: #26313c; color: var(--text); font: 900 12px system-ui, sans-serif; }
+  .vd button.sel.p { background: var(--ok); color: #062a14; }
+  .vd button.sel.f { background: var(--bad); color: #2a0806; }
+  #hint { font: 700 12.5px/1.5 system-ui, sans-serif; color: #ffd98a; background: #2a2414; border: 1px solid #5a4a24; border-radius: 10px; padding: 8px 10px; }
+  #foot { flex: none; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  #submit { width: 100%; min-height: 48px; border: none; border-radius: 11px; background: var(--amber); color: #2a1804; font: 900 16px system-ui, sans-serif; }
+  #toast { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); max-width: 92%; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.88); border: 1px solid var(--line); font: 800 13px/1.4 system-ui, sans-serif; text-align: center; z-index: 6; transition: opacity 0.3s; pointer-events: none; }
+  #toast.hide { opacity: 0; }
+  .screen { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0, 0, 0, 0.8); }
+  .card { width: 100%; max-width: 400px; max-height: 94%; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  .card h2 { margin: 0; font: 900 20px system-ui, sans-serif; text-align: center; }
+  .card p { margin: 0; line-height: 1.55; font-size: 13.5px; }
+  .btn { width: 100%; min-height: 46px; border: none; border-radius: 10px; background: #26313c; color: var(--text); font: 900 15px system-ui, sans-serif; }
+  .btn.main { background: var(--amber); color: #2a1804; }
+  .mis { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 9px; border-radius: 10px; border: 1px solid var(--line); background: #151c23; color: var(--text); text-align: left; font: inherit; }
+  .mis b { font-size: 14px; } .mis small { display: block; color: var(--dim); font-size: 11.5px; margin-top: 2px; }
+  .mis .no { font: 900 16px system-ui, sans-serif; color: var(--amber); text-align: center; }
+  .mis:disabled { opacity: 0.35; }
+  table.t { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.t th, table.t td { border: 1px solid var(--line); padding: 4px 5px; text-align: center; }
+  table.t th { background: #151c23; color: var(--dim); }
+  .res { padding: 7px 8px; border-radius: 9px; border: 1px solid var(--line); font-size: 12.5px; line-height: 1.5; }
+  .res.ok { border-color: #2a6a4a; background: #12241a; } .res.no { border-color: #7a2a22; background: #2a1412; }
+  .step { padding: 10px; border-radius: 9px; border: 1px solid var(--line); background: #151c23; color: var(--text); font: 800 13px system-ui, sans-serif; text-align: left; }
+  .step.done { opacity: 0.4; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="head"><button class="ib" id="home">☰</button><h1 id="title">계전기 시험소<small></small></h1><button class="ib" id="tableBtn">정정표</button></div>
+  <div id="scroll">
+    <div id="hint" hidden></div>
+    <div class="box">
+      <h3 id="relayName">보호계전기</h3>
+      <div id="relay">
+        <div id="lcd"></div>
+        <div id="leds"></div>
+      </div>
+      <div id="cbRow"><span>차단기</span><span class="lamp red" id="rl"></span>투입<span class="lamp green" id="gl"></span>개방<button class="ib" id="resetBtn">RESET</button></div>
+    </div>
+    <div class="box">
+      <h3>시험기 (PT 2차에 인가)</h3>
+      <div class="knob"><div class="lab">전압<small>선간 V</small></div><div class="val"><button class="sb big" data-k="v" data-d="-5">−−</button><button class="sb" data-k="v" data-d="-0.5">−</button><div class="num" id="vNum"></div><button class="sb" data-k="v" data-d="0.5">+</button><button class="sb big" data-k="v" data-d="5">++</button></div></div>
+      <div class="knob"><div class="lab">주파수<small>Hz</small></div><div class="val"><button class="sb big" data-k="f" data-d="-0.5">−−</button><button class="sb" data-k="f" data-d="-0.01">−</button><div class="num" id="fNum"></div><button class="sb" data-k="f" data-d="0.01">+</button><button class="sb big" data-k="f" data-d="0.5">++</button></div></div>
+      <div class="btnrow">
+        <button class="tb" id="outBtn">출력 OFF<small>누르면 인가</small></button>
+        <button class="tb" id="nomBtn">정격으로<small>190V · 60Hz</small></button>
+        <button class="tb" id="speedBtn">⏩ ×1<small>시간 배속</small></button>
+      </div>
+      <h3 style="margin-top:9px">① 동작치 시험: 천천히 올리기·내리기 (픽업하면 자동 정지)</h3>
+      <div class="btnrow">
+        <button class="tb" data-ramp="v+">전압 ▲<small>+0.5%/초</small></button><button class="tb" data-ramp="v-">전압 ▼<small>−0.5%/초</small></button>
+        <button class="tb" data-ramp="f+">주파수 ▲<small>+0.01Hz/초</small></button><button class="tb" data-ramp="f-">주파수 ▼<small>−0.01Hz/초</small></button>
+      </div>
+      <h3 style="margin-top:9px">② 동작시간 시험: 정격 → 고장값으로 한 번에(STEP), 트립까지 시간</h3>
+      <div id="fault"><label>고장 전압 (%)<input id="fv" type="number" inputmode="decimal" value="100"></label><label>고장 주파수 (Hz)<input id="ff" type="number" inputmode="decimal" value="60"></label></div>
+      <div class="btnrow" style="margin-top:6px"><button class="tb amber" id="stepBtn">STEP 인가<small>타이머 시작</small></button><div id="timer" style="flex:1.3">0.000 s</div></div>
+    </div>
+    <div class="box">
+      <h3>시험 성적서 <span style="font-weight:700">· 항목을 눌러 고른 뒤 시험하면 측정값이 기록돼요</span></h3>
+      <div id="sheet"></div>
+    </div>
+  </div>
+  <div id="foot"><button id="submit">성적서 제출</button></div>
+  <div id="toast" class="hide"></div>
+  <div id="modal" class="screen" hidden><div class="card" id="card"></div></div>
+</div>
+<script type="module">
+import * as L from './logic.js?v=1';
+
+const $ = (id) => document.getElementById(id);
+const save = L.loadSave(localStorage);
+const persist = () => L.storeSave(localStorage, save);
+
+// ---------- 소리 ----------
+let ac = null;
+function audio() { if (!save.sound) return null; try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch { return null; } return ac; }
+function tone(f, dur, { type = 'square', vol = 0.04, delay = 0 } = {}) { const a = audio(); if (!a) return; const t0 = a.currentTime + delay, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02); }
+const sfx = { click: () => tone(900, 0.03, { vol: 0.02 }), pickup: () => tone(1200, 0.06), trip: () => { tone(160, 0.12, { vol: 0.08 }); tone(90, 0.2, { vol: 0.08, delay: 0.05 }); }, rec: () => { tone(880, 0.07); tone(1320, 0.09, { delay: 0.07 }); }, bad: () => tone(200, 0.25, { type: 'sawtooth', vol: 0.04 }), good: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.15, { delay: i * 0.08 })) };
+function toast(t, ms = 2200) { const e = $('toast'); e.textContent = t; e.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add('hide'), ms); }
+
+// ---------- 상태 ----------
+let M = null, relay = null, sheet = {}, active = 0;
+const T = { v: 190, f: 60, on: false, ramp: null, step: null, speed: 1, tShown: 0 };
+const SPEEDS = [1, 10, 60];
+const fmtV = (v) => `${v.toFixed(1)}V`;
+const pct = (v) => (v / L.NOMINAL_V) * 100;
+const rowName = (r) => (r.kind === 'lcd' ? '계측 확인: 정격 인가 때 LCD 전압' : r.kind === 'cb' ? '차단기 트립 확인' : `${L.setting(r.id).fn} ${L.setting(r.id).name.replace(/^.*?(\d단|\(|장)/, '$1')} · ${r.kind === 'level' ? '동작치' : '동작시간'}`);
+function rowRef(r) {
+  if (r.kind === 'lcd') return `정격 190V를 넣으면 LCD에 1차 정격 ${M.primary.toLocaleString()}V가 나와야 해요(±1%)`;
+  if (r.kind === 'cb') return '계전기가 트립하면 차단기가 실제로 열려야 해요(녹색 램프)';
+  const s = L.setting(r.id), u = s.unit;
+  return r.kind === 'level' ? `설정 ${s.set.level}${u} (±${L.levelTol(s)}${u === '%' ? '%p' : u}) · KESCO ${s.kesco.level}${u}` : `설정 ${s.set.time}s (+접점 약 0.015s, ±${L.timeTol(s.set.time).toFixed(3)}s) · KESCO ${s.kesco.time}s 이내`;
+}
+const fmtMeas = (r, v) => (v == null ? '— 측정 전' : r.kind === 'time' ? `${v.toFixed(3)} s` : r.kind === 'level' ? (L.isVolt(L.setting(r.id)) ? `${v.toFixed(1)} %` : `${v.toFixed(3)} Hz`) : r.kind === 'lcd' ? `${Math.round(v).toLocaleString()} V` : v ? '개방됨 ✔' : '안 열림 ✖');
+
+// ---------- 그리기 ----------
+const LED_LIST = [['PICKUP', 'y', null], ['TRIP', 'r', null], ['27', 'r', '27'], ['59', 'r', '59'], ['81O', 'r', '81O'], ['81U', 'r', '81U']];
+function render() {
+  const out = T.on;
+  $('vNum').innerHTML = `${fmtV(T.v)}<small>${pct(T.v).toFixed(1)}% · 1차 ${(M ? (T.v / 190) * M.primary : 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}V</small>`;
+  $('fNum').innerHTML = `${T.f.toFixed(3)}<small>${(T.f - 60 >= 0 ? '+' : '') + (T.f - 60).toFixed(3)} Hz</small>`;
+  if (relay) {
+    const vIn = out ? T.v : 0, fIn = out ? T.f : 0;
+    $('lcd').innerHTML = out ? `V  ${Math.round(L.lcdPrimary(relay, vIn, M.primary)).toLocaleString().padStart(7)} V<br>F  ${fIn.toFixed(2)} Hz${relay.tripped ? `<br>TRIP ${L.setting(relay.tripped.id).fn} ${relay.tripped.at.toFixed(3)}s` : ''}` : 'NO INPUT<br>—';
+    $('leds').innerHTML = LED_LIST.map(([n, c, fn]) => { const on = fn ? relay.tripped && L.setting(relay.tripped.id).fn === fn : n === 'PICKUP' ? relay.pickedLed : !!relay.tripped; return `<span class="led ${c} ${on ? 'on' : ''}"><i></i>${n}</span>`; }).join('');
+    $('rl').classList.toggle('on', relay.cbClosed); $('gl').classList.toggle('on', !relay.cbClosed);
+  }
+  $('outBtn').innerHTML = out ? '출력 ON<small>누르면 정지</small>' : '출력 OFF<small>누르면 인가</small>'; $('outBtn').classList.toggle('on', out);
+  $('speedBtn').innerHTML = `⏩ ×${T.speed}<small>시간 배속</small>`;
+  for (const b of document.querySelectorAll('[data-ramp]')) b.classList.toggle('on', T.ramp === b.dataset.ramp);
+  const t = T.step ? T.step.t : T.tShown;
+  $('timer').textContent = `${t.toFixed(3)} s`; $('timer').classList.toggle('trip', !!(relay && relay.tripped && !T.step));
+}
+function renderSheet() {
+  const box = $('sheet'); box.innerHTML = '';
+  M.rows.forEach((r, i) => {
+    const rec = sheet[L.rowKey(r)] || {}, d = document.createElement('div');
+    d.className = `row${i === active ? ' active' : ''}`;
+    d.innerHTML = `<div><div class="nm">${i + 1}. ${rowName(r)}</div><div class="ref">${rowRef(r)}</div><div class="meas">측정: ${fmtMeas(r, rec.value)}</div>${r.kind === 'lcd' || r.kind === 'cb' ? `<button class="ib" data-rec="${i}" style="margin-top:4px;min-height:30px">지금 값 기록</button>` : ''}</div>`;
+    const vd = document.createElement('div'); vd.className = 'vd';
+    for (const [lab, val, cls] of [['합격', true, 'p'], ['불합격', false, 'f']]) { const b = document.createElement('button'); b.textContent = lab; b.className = rec.verdict === val ? `sel ${cls}` : ''; b.onclick = (e) => { e.stopPropagation(); (sheet[L.rowKey(r)] = sheet[L.rowKey(r)] || {}).verdict = val; sfx.click(); renderSheet(); }; vd.appendChild(b); }
+    d.appendChild(vd);
+    d.onclick = () => { active = i; sfx.click(); renderSheet(); hintFor(); };
+    box.appendChild(d);
+  });
+  for (const b of box.querySelectorAll('[data-rec]')) b.onclick = (e) => { e.stopPropagation(); recordManual(Number(b.dataset.rec)); };
+}
+function record(i, value) { const r = M.rows[i], k = L.rowKey(r); sheet[k] = { ...(sheet[k] || {}), value }; sfx.rec(); renderSheet(); toast(`📝 ${i + 1}번 항목 측정값 기록: ${fmtMeas(r, value)}`); }
+function recordManual(i) {
+  const r = M.rows[i];
+  if (r.kind === 'lcd') { if (!T.on) return toast('출력을 켜고 정격(190V)을 넣은 상태에서 기록하세요'); if (Math.abs(T.v - 190) > 0.6) return toast('정격 190V를 넣은 상태에서 기록해야 해요'); record(i, L.lcdPrimary(relay, T.v, M.primary)); }
+  else { if (!relay.tripped) return toast('먼저 계전기를 트립시켜 보세요'); record(i, !relay.cbClosed); }
+}
+
+// ---------- 힌트(연습 미션) ----------
+function hintFor() {
+  const h = $('hint');
+  if (!M || !M.guide) { h.hidden = true; return; }
+  const r = M.rows[active], s = r.id && L.setting(r.id);
+  h.hidden = false;
+  if (r.kind === 'level') h.innerHTML = `💡 <b>동작치 시험</b>: ① [정격으로] ② [출력 ON] ③ [전압 ▲]로 천천히 올려요. PICKUP이 켜지는 순간의 전압이 동작치예요(자동으로 멈추고 기록). 트립이 나면 RESET.<br>기대값: ${s.set.level}% = ${(s.set.level * 1.9).toFixed(1)}V`;
+  else if (r.kind === 'time') h.innerHTML = `💡 <b>동작시간 시험</b>: 고장 전압에 <b>${L.goodFaultValue(s)}%</b>(이 단만 동작하고 더 빠른 단은 안 넘는 값)를 넣고 [STEP 인가]. 정격에서 고장값으로 한 번에 바뀌는 순간부터 트립까지가 동작시간이에요.`;
+  else h.innerHTML = '💡 아래 [지금 값 기록]을 눌러요.';
+}
+
+// ---------- 시험기 조작 ----------
+for (const b of document.querySelectorAll('.sb')) b.onclick = () => { audio(); const d = Number(b.dataset.d); if (b.dataset.k === 'v') T.v = Math.max(0, Math.min(300, Math.round((T.v + d) * 10) / 10)); else T.f = Math.max(45, Math.min(65, Math.round((T.f + d) * 1000) / 1000)); T.ramp = null; sfx.click(); render(); };
+$('outBtn').onclick = () => { audio(); T.on = !T.on; T.ramp = null; T.step = null; if (!T.on) { relay.pickedLed = false; for (const k in relay.state) relay.state[k] = { acc: 0, picked: false }; } sfx.click(); render(); };
+$('nomBtn').onclick = () => { T.v = 190; T.f = 60; T.ramp = null; sfx.click(); render(); };
+$('speedBtn').onclick = () => { T.speed = SPEEDS[(SPEEDS.indexOf(T.speed) + 1) % SPEEDS.length]; sfx.click(); render(); };
+for (const b of document.querySelectorAll('[data-ramp]')) b.onclick = () => { audio(); if (!T.on) { toast('먼저 [출력 ON]으로 시험 전압을 인가하세요'); return; } T.ramp = T.ramp === b.dataset.ramp ? null : b.dataset.ramp; T.step = null; sfx.click(); render(); };
+$('resetBtn').onclick = () => { L.resetRelay(relay); T.tShown = 0; sfx.click(); render(); };
+$('stepBtn').onclick = () => {
+  audio();
+  const fv = Number($('fv').value), ff = Number($('ff').value);
+  if (!(fv > 0) || !(ff > 40)) return toast('고장값을 확인하세요');
+  // 정격에서 잠시 안정시킨 뒤 고장값으로 STEP(계전기는 리셋된 상태여야 해요)
+  if (relay.tripped) return toast('계전기가 트립된 상태예요. RESET 먼저!');
+  L.resetRelay(relay); T.ramp = null; T.on = true;
+  T.v = (fv / 100) * 190; T.f = ff; T.step = { t: 0 };
+  sfx.click(); render();
+};
+
+// ---------- 시뮬레이션 ----------
+function events(ev) {
+  for (const e of ev) {
+    if (e.type === 'pickup') {
+      sfx.pickup();
+      if (T.ramp) {
+        T.ramp = null;   // 픽업하면 램프 자동 정지
+        const r = M.rows[active];
+        if (r && r.kind === 'level' && L.setting(r.id).fn === L.setting(e.id).fn) {
+          if (r.id !== e.id) toast(`⚠ 다른 단(${L.setting(e.id).name})이 먼저 픽업했어요. 이 값은 ${r.id} 동작치가 아니에요`, 3200);
+          else record(active, L.isVolt(L.setting(r.id)) ? pct(T.v) : T.f);
+        } else toast(`PICKUP: ${L.setting(e.id).name}`);
+      }
+    }
+    if (e.type === 'trip') {
+      sfx.trip(); if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* 없음 */ }
+      if (T.step) {
+        const t = T.step.t; T.tShown = t; T.step = null; T.on = false;   // 트립 접점이 타이머를 멈추고 출력 차단
+        const r = M.rows[active];
+        if (r && r.kind === 'time') {
+          if (r.id === e.id) record(active, t);
+          else toast(`⚠ ${L.setting(e.id).name}이(가) 먼저 트립했어요(${t.toFixed(3)}s). 고장값을 ${r.id} 단만 넘도록 다시 골라 보세요`, 3600);
+        } else toast(`TRIP ${L.setting(e.id).name} · ${t.toFixed(3)}s`);
+      } else toast(`TRIP ${L.setting(e.id).name}`);
+    }
+  }
+}
+let last = performance.now();
+function frame(now) {
+  const real = Math.min(0.05, (now - last) / 1000); last = now;
+  if (relay && $('modal').hidden) {
+    const total = real * T.speed, n = Math.ceil(total / 0.001), dt = total / n;
+    for (let i = 0; i < n; i++) {
+      if (T.ramp) { const k = T.ramp[0], s = T.ramp[1] === '+' ? 1 : -1; if (k === 'v') T.v = Math.max(0, T.v + s * 0.95 * dt); else T.f += s * 0.01 * dt; }
+      if (T.step) T.step.t += dt;
+      if (!T.on) continue;   // 시험기 출력이 꺼져 있으면 계전기에 들어오는 값이 없다
+      const ev = L.stepRelay(relay, T.v, T.f, dt);
+      if (ev.length) events(ev);
+    }
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ---------- 화면들 ----------
+function modal(html, buttons = []) { const c = $('card'); c.innerHTML = html; for (const [lab, cls, fn] of buttons) { const b = document.createElement('button'); b.className = `btn ${cls || ''}`; b.innerHTML = lab; b.onclick = fn; c.appendChild(b); } $('modal').hidden = false; c.scrollTop = 0; return c; }
+const close = () => { $('modal').hidden = true; };
+function menu() {
+  const c = modal(`<h2>⚡ 계전기 시험소</h2><p>연료전지 발전소 인버터 보호계전기(27 · 59 · 81O · 81U)를 직접 시험해 보며 익혀요. 숫자는 단선도의 정정표 값이에요.</p><div id="list" style="display:flex;flex-direction:column;gap:6px"></div>`, [['📘 계전기 도감', '', dex], ['📋 정정표 보기', '', table]]);
+  const list = c.querySelector('#list');
+  for (const m of L.MISSIONS) {
+    const ok = L.unlocked(save, m.id), st = save.stars[m.id] || 0, b = document.createElement('button');
+    b.className = 'mis'; b.disabled = !ok;
+    b.innerHTML = `<span class="no">${ok ? m.id : '🔒'}</span><span><b>${m.title}</b><small>${m.unit} · 항목 ${m.rows.length}개${m.fault ? ' · 🕵️ 결함 찾기' : ''}</small></span><span style="color:var(--amber)">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span>`;
+    b.onclick = () => { sfx.click(); start(m.id); };
+    list.appendChild(b);
+  }
+}
+function start(id) {
+  M = L.mission(id); relay = L.makeRelay(M); sheet = {}; active = 0;
+  Object.assign(T, { v: 190, f: 60, on: false, ramp: null, step: null, tShown: 0 });
+  $('fv').value = 100; $('ff').value = 60;
+  $('title').innerHTML = `${M.id}. ${M.title}<small>${M.unit} · PT ${M.primary === 480 ? '480V' : '22.9kV'}/190V</small>`;
+  $('relayName').textContent = `${M.unit} 보호계전기`;
+  renderSheet(); hintFor(); render();
+  safety(() => modal(`<h2>📋 ${M.title}</h2><p>${M.brief}</p>${M.fault ? '<p style="color:#ffd98a">🕵️ 이 계전기엔 문제가 숨어 있을 수 있어요. 측정값을 보고 합격·불합격을 정확히 판정하세요.</p>' : ''}`, [['시험 시작', 'main', close]]));
+}
+// 시험 전 안전 절차를 순서대로 누르기
+function safety(next) {
+  const order = [], shuffled = [...L.SAFETY].sort(() => Math.random() - 0.5);
+  const draw = () => {
+    const c = modal(`<h2>🦺 시험 전 안전 절차</h2><p>올바른 순서대로 눌러요. (${order.length}/${L.SAFETY.length})</p><div id="steps" style="display:flex;flex-direction:column;gap:6px"></div>`);
+    const box = c.querySelector('#steps');
+    for (const s of shuffled) {
+      const b = document.createElement('button'); b.className = `step${order.includes(s.id) ? ' done' : ''}`; b.disabled = order.includes(s.id); b.textContent = (order.includes(s.id) ? `${order.indexOf(s.id) + 1}. ` : '') + s.text;
+      b.onclick = () => {
+        const want = L.SAFETY[order.length];
+        if (s.id !== want.id) { sfx.bad(); toast(s.id === 'tt' || want.id === 'tt' ? '⚠ PT 2차 시험단자를 열지 않고 전압을 넣으면 활선 PT로 역가압될 수 있어요!' : `순서가 달라요. 다음은: ${want.text}`, 3200); return; }
+        order.push(s.id); sfx.click();
+        if (L.safetyOk(order)) { save.safetyDone = true; persist(); next(); } else draw();
+      };
+      box.appendChild(b);
+    }
+  };
+  draw();
+}
+const WHY = (d) => {
+  const r = d.row, t = d.truth;
+  if (!t) return '측정을 안 했어요.';
+  if (r.kind === 'lcd') return t.pass ? 'LCD가 1차 정격과 맞아요.' : 'LCD 값이 1차 정격과 달라요 → 계전기의 <b>PT 비 정정이 틀렸어요</b>(22.9kV/110V로 들어가 있음). 이러면 모든 전압 요소가 엉뚱한 값에서 동작해요.';
+  if (r.kind === 'cb') return t.pass ? '트립 신호에 차단기가 열렸어요.' : '계전기는 트립했는데 <b>차단기가 안 열렸어요</b> → 트립 회로(배선·트립 코일·86 록아웃) 점검이 필요해요.';
+  const s = L.setting(r.id), parts = [];
+  if (!t.okSet) parts.push('정정표 설정값과 허용오차 밖');
+  if (!t.okKesco) parts.push('KESCO 요구 기준 초과');
+  return t.pass ? '설정값 허용오차 안, KESCO 기준 만족.' : `${parts.join(', ')} (${s.name}).`;
+};
+function submit() {
+  const g = L.grade(M, sheet);
+  const prev = save.stars[M.id] || 0; save.stars[M.id] = Math.max(prev, g.stars); persist();
+  (g.stars === 3 ? sfx.good : g.stars ? sfx.rec : sfx.bad)();
+  const rows = g.detail.map((d, i) => `<div class="res ${d.ok ? 'ok' : 'no'}"><b>${d.ok ? '⭕' : '❌'} ${i + 1}. ${rowName(d.row)}</b><br>측정 ${fmtMeas(d.row, d.rec.value)} · 내 판정 ${d.rec.verdict == null ? '없음' : d.rec.verdict ? '합격' : '불합격'} · 정답 ${d.truth ? (d.truth.pass ? '합격' : '불합격') : '—'}<br>${WHY(d)}</div>`).join('');
+  const nextM = L.mission(M.id + 1);
+  modal(`<h2>${'★'.repeat(g.stars)}${'☆'.repeat(3 - g.stars)} ${g.score}점</h2><p>${g.allPass ? '이 계전기는 <b>전 항목 합격</b>이에요.' : '이 계전기엔 <b>불합격 항목</b>이 있어요.'}</p>${rows}`, [
+    ...(nextM && g.stars ? [['다음 미션', 'main', () => start(nextM.id)]] : []), ['다시 하기', '', () => start(M.id)], ['미션 목록', '', menu]]);
+}
+function dex() { modal(`<h2>📘 계전기 도감</h2>${L.DEX.map((d) => `<div class="res"><b>${d.no}</b> ${d.name}<br>${d.desc}</div>`).join('')}`, [['돌아가기', 'main', menu]]); }
+function table() {
+  modal(`<h2>📋 인버터 보호 정정표</h2><table class="t"><tr><th>계전기</th><th>KESCO 요구</th><th>설정값</th></tr>${L.SETTINGS.map((s) => `<tr><td>${s.fn}<br><small>${s.name}</small></td><td>${s.kesco.level}${s.unit === '%' ? '%' : 'Hz'} / ${s.kesco.time}s</td><td>${s.set.level}${s.unit === '%' ? '%' : 'Hz'} / ${s.set.time}s</td></tr>`).join('')}</table>
+    <p style="font-size:12.5px">PT 2차 정격 190V 기준: 110% = 209V, 120% = 228V, 88% = 167.2V, 50% = 95V.<br>설정 시간이 KESCO 요구보다 짧은 건 "그 시간 안에 분리하라"는 요구를 여유 있게 맞춘 거예요.</p>`, [['닫기', 'main', () => (M ? close() : menu())]]);
+}
+$('home').onclick = menu; $('tableBtn').onclick = table; $('submit').onclick = () => { if (M) submit(); };
+
+// 시작: 기본 미션을 띄워 두고 메뉴
+start(1); close(); menu();
+requestAnimationFrame(frame);
+window.__rt = { L, T, get relay() { return relay; }, get sheet() { return sheet; }, start, setActive: (i) => { active = i; renderSheet(); } };
+</script>
+</body>
+</html>
